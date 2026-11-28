@@ -155,7 +155,22 @@ def fetch_feed(source: dict, retries: int = 2) -> list[dict]:
                 return []
 
             # ✅ 用 content bytes 解析（唔係 URL）
-            feed     = feedparser.parse(r.content)
+            feed = feedparser.parse(r.content)
+
+            # T-002 三態分辨（R1 修正）：bozo 只係「解析有瑕疵」嘅信號，
+            # 唔一定致命，要按 entries 再分兩種情況：
+            #  - bozo=1 且 entries=0 → 真·解析失敗（例如伺服器回咗壓縮垃圾），
+            #    明確報錯，唔可以落入「無符合 BTC 條件」分支靜靜略過
+            #    （研究報告 §10 嘅最大風險）。
+            #  - bozo=1 但 entries>0 → 非致命瑕疵（最常見係內文有 raw `&`），
+            #    entries 照樣有效，照收，只出 warning 提示來源有問題。
+            if feed.bozo and not feed.entries:
+                bozo_exc = getattr(feed, "bozo_exception", "")
+                print(f"   ❌ {source['name']}: 解析失敗（{bozo_exc}）", file=sys.stderr)
+                return []
+            if feed.bozo:
+                print(f"   ⚠️  {source['name']}: 解析有瑕疵，仍取到 {len(feed.entries)} 篇", file=sys.stderr)
+
             articles = []
 
             for entry in feed.entries:
@@ -179,7 +194,7 @@ def fetch_feed(source: dict, retries: int = 2) -> list[dict]:
                 print(f"   ✅ {source['name']}: {len(articles)} 篇")
             else:
                 total = len(feed.entries)
-                print(f"   ℹ️  {source['name']}: 共 {total} 篇文章，無符合 BTC 條件")
+                print(f"   ℹ️  {source['name']}: 共 {total} 篇文章，無符合 BTC 條件", file=sys.stderr)
             return articles
 
         except requests.exceptions.Timeout:

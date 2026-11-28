@@ -343,3 +343,76 @@ class TestMain:
         self._run(monkeypatch, ["--limit", "3", "--telegram"])
         assert seen["limit"] == 3
         tg.assert_called_once()
+
+
+# ── T-002: fetch_feed 三態（ok / parse_error / no_match）────────────────────
+
+class TestFetchFeedThreeState:
+    """T-002：分辨「解析失敗」同「無 BTC 新聞」——來源層三態。
+
+    保險絲場景（研究報告 §10）：來源死咗（bozo=1）唔可以靜靜當「無符合 BTC 條件」。
+    """
+
+    # 已用 venv 實測：呢段 binary garbage 經 feedparser.parse 後 bozo=1、entries=0
+    # （模擬研究報告 §2.2 嘅 brotli 壓縮垃圾）。注意：純 HTML 頁 bozo=0，唔用得。
+    BOZO_BYTES = b"\x1b\x03\x00\x00\x8f" + b"\x11\x22\x33" * 100
+
+    # R1 regression fixture：description 內有 raw `&`（未 escape），
+    # 已用 venv 實測（feedparser 6.0.14）：bozo=1、entries=1，
+    # exc=SAXParseException("not well-formed (invalid token)")。
+    # 即係 CoinDesk 嗰類「內文有 & 就成條 feed 報 bozo」嘅真實情況。
+    BOZO_WITH_ENTRIES_BYTES = (
+        '<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel>'
+        "<title>Test Feed</title><link>https://example.com</link>"
+        "<description>test feed for unit tests, padded to exceed 200 bytes</description>"
+        "<item><title>Bitcoin rallies</title><description>BTC & ETH surge</description>"
+        "<link>https://example.com/1</link></item>"
+        "</channel></rss>"
+    ).encode()
+
+    def _patch_get(self, monkeypatch, *responses_or_exc):
+        seq = list(responses_or_exc)
+
+        def fake_get(url, **kw):
+            item = seq.pop(0) if len(seq) > 1 else seq[0]
+            if isinstance(item, Exception):
+                raise item
+            return item
+
+        monkeypatch.setattr(m.requests, "get", fake_get)
+
+    def test_bozo_feed_reports_parse_error(self, monkeypatch, capsys):
+        self._patch_get(monkeypatch, response(200, self.BOZO_BYTES))
+        assert m.fetch_feed(SOURCE_GENERAL) == []
+        err = capsys.readouterr().err
+        assert "解析失敗" in err
+        assert "無符合 BTC 條件" not in err
+
+    def test_bozo_with_entries_still_collected(self, monkeypatch, capsys):
+        """R1 regression：raw `&` 令 bozo=1 但 entries 照樣抽到 → 唔准丟棄，
+        亦唔准當 parse_error（stderr 唔可以有「解析失敗」）。"""
+        self._patch_get(monkeypatch, response(200, self.BOZO_WITH_ENTRIES_BYTES))
+        arts = m.fetch_feed(SOURCE_GENERAL)
+        assert len(arts) == 1
+        assert arts[0]["title"] == "Bitcoin rallies"
+        err = capsys.readouterr().err
+        assert "解析失敗" not in err
+
+    def test_valid_feed_without_btc_reports_no_match(self, monkeypatch, capsys):
+        body = rss([("Oil prices fall", "crude down", None),
+                    ("Weather today", "sunny", None)])
+        self._patch_get(monkeypatch, response(200, body))
+        assert m.fetch_feed(SOURCE_GENERAL) == []
+        err = capsys.readouterr().err
+        assert "無符合 BTC 條件" in err
+        assert "解析失敗" not in err
+
+    def test_all_sources_parse_error_main_exits_1(self, monkeypatch, capsys):
+        self._patch_get(monkeypatch, response(200, self.BOZO_BYTES))
+        monkeypatch.setattr(m.sys, "argv", ["fetch_btc_news.py"])
+        with pytest.raises(SystemExit) as exc:
+            m.main()
+        assert exc.value.code == 1
+        err = capsys.readouterr().err
+        assert "解析失敗" in err
+        assert "無符合 BTC 條件" not in err
