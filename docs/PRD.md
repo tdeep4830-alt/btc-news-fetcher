@@ -2,10 +2,31 @@
 
 - 日期：2026-11-28（UTC）
 - 作者：architect profile
-- 狀態：**初稿，等 Toby 審批**（未批准前唔可以拆 ticket、唔可以寫 code）
+- 狀態：**已批准**（Toby 2026-11-28 裁決 D-01…D-09 全數凍結；可拆 ticket、可寫 code）
 - 依據：`docs/CONTEXT.md`（project 憲法）、`docs/research/discovery-2026-11-28.md`（741 行研究報告，已由 orchestrator 驗證）、`src/fetch_btc_news.py`（308 行）、`tests/test_fetch_btc_news.py`（345 行）、`tests/conftest.py`（68 行）。
 
 > 本文件係規劃文件，唔係實作。所有「修好後行為」都係**設計目標**，未有一行 code 寫咗。
+
+---
+
+## Change Log
+
+> 2026-11-28 Toby 裁決 D-01…D-09（凍結）後，本文件由「初稿」更新為「已批准」。逐項記錄改動；任何同裁決不一致嘅內容都已同步。
+
+| # | 改動章節 | 改咗乜 | 依據 |
+| --- | --- | --- | --- |
+| 1 | §4 F-04 | 修自指錯誤：依賴由「T-007、T-008」改為只「T-007」（T-008 即 F-04 自己） | 內部修正 |
+| 2 | §8 D-01、§4 F-02、§6 A-03 | 裁定：唔收非 BTC 幣圈新聞，過濾規則行 strict BTC-only；A-03「btc_focused 餵任意標題」改為「餵含 BTC 標題」 | Toby 2026-11-28 D-01 |
+| 3 | §8 D-02、§4 F-11 | 裁定：保留 Google News + per-source cap = 每來源最多 3 篇 | Toby 2026-11-28 D-02 |
+| 4 | §8 D-03、§4 F-12、§2 | 裁定：📝 summary 行維持現狀；F-12 defer，另開 issue，唔入今次 ticket | Toby 2026-11-28 D-03 |
+| 5 | §8 D-04、§4 F-13、§2 | 裁定：Bitcoin Magazine URL `/.rss/full` → `/feed` 當「修 bug」；加新來源 out of scope，另開 issue | Toby 2026-11-28 D-04 |
+| 6 | §8 D-05、§4 F-10 | 裁定：Blockworks 保留 + 健康 warning，但唔加 `max_age_days` 過濾；F-10 只做「太舊 → stderr warning」 | Toby 2026-11-28 D-05 |
+| 7 | §8 D-06、§4 F-01 | 裁定：移除 HEADERS 嘅 `br`（改 `gzip, deflate`），零新 dependency | Toby 2026-11-28 D-06 |
+| 8 | §8 D-07、§4 F-09、§5.5 | 裁定：`ZoneInfo("Asia/Hong_Kong")` 寫死，唔靠 `TZ` | Toby 2026-11-28 D-07 |
+| 9 | §8 D-08、§6 A-01 | 裁定：今次唔補 CI；明寫「測試通過」只靠本地實跑 | Toby 2026-11-28 D-08 |
+| 10 | §8 D-09、§5.3 | 裁定：准許 F-06 ticket 同步更新 `tests/conftest.py` 嘅 `_isolate` fixture（只改隔離方式，唔改 assert） | Toby 2026-11-28 D-09 |
+| 11 | §4 F-08 | 收窄範圍：只加 `updated_parsed` fallback（published→updated→now），「unknown 排最後」defer 另開 issue（避免改現有 test） | 內部修正（同 D-09「唔改 test assert」一致） |
+| 12 | §9 | Ticket 列表同步裁決（T-001…T-014；F-12 除外；另開 issue：新來源、F-12、F-08「unknown」部分） | Toby 2026-11-28 全數裁決 |
 
 ---
 
@@ -34,12 +55,13 @@ btc-news-fetcher 從 8 個 RSS 來源抓 Bitcoin 新聞、去重排序、加 BTC
 | 項目 | 為什麼唔做 | 幾時再考慮 |
 | --- | --- | --- |
 | 新功能（AI 摘要、網頁 dashboard、DB、async 抓取） | CONTEXT §2 明文 out of scope；呢個 project 係試行流程，唔係加功能 | 試行流程跑通、Toby 開新 issue 之後 |
-| 改輸出格式（Telegram 訊息欄位/emoji/分隔線） | CONTEXT §2 明文「要同而家一樣」 | 見 D-03；若 Toby 裁決要改，先開 issue 再入第二階段 |
+| 改輸出格式（Telegram 訊息欄位/emoji/分隔線、GN `📝` 行抑制） | CONTEXT §2 明文「要同而家一樣」 | D-03 已裁決「唔改」；F-12 defer，另開 issue 等第二階段 |
 | 改 CLI 參數（`--telegram`/`--brief`/`--limit`） | CONTEXT §2 明文要保留 | 冇計劃 |
 | 換 HTTP client（httpx） | 研究報告 §6.2 結論：會重寫成個網絡層 + 15+ 處 test mock，churn 最大、收益唔值 | 將來要 async 並行抓 8 個 feed（慳 ~3 秒）先評估 |
 | 加 tenacity | 研究報告 §6.4 結論：retry 只係 ~12 行、已有 3 條 test 鎖住，tenacity 反而難寫 per-status 分支 | 冇計劃 |
-| 新增來源（Bitcoin.com News、Bitcoin Optech） | CONTEXT §2 範圍表寫明「新來源」out of scope | 見 D-04；Toby 批先開 issue |
-| 裝 brotli 保住壓縮率（若 D-06 選「移除 br」） | 研究報告 §6.1：零 dependency 係首選，頻寬差 <1MB 冇意義 | 若部署目標（Docker/ARM）需要，再開 issue |
+| 新增來源（Bitcoin.com News、Bitcoin Optech） | CONTEXT §2 範圍表寫明「新來源」out of scope | D-04 已裁決 out of scope，另開 issue |
+| `max_age_days` 過濾（Blockworks 停更文章唔收錄） | D-05 裁決：屬「新增過濾行為」，會改變輸出語意，超出「重構＋修 bug」範圍 | 見 D-05；另開 issue 先評估 |
+| 裝 brotli 保住壓縮率 | D-06 裁決：移除 `br`、零 dependency 係首選；頻寬差 <1MB 冇意義 | 若部署目標（Docker/ARM）需要，再開 issue |
 | 部署 production | CONTEXT §8 明文要 Toby 批准，Coder/QA 唔可以部署 | 全部 ticket 驗收後，由 Toby 批 |
 
 ---
@@ -102,25 +124,25 @@ $ cd /srv/projects/btc-news-fetcher && PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src:
 
 - **根因**：`src/fetch_btc_news.py:40`（`"Accept-Encoding": "gzip, deflate, br"`）；`requirements.txt` 冇 brotli。
 - **現在行為**：CoinDesk/CoinTelegraph/Blockworks server 回 `br`，`requests` 唔 raise，直接交壓縮 bytes 俾 `feedparser.parse()`（`:158`）→ `bozo=1, entries=0`；log 寫「共 0 篇文章，無符合 BTC 條件」。
-- **修好後行為**：3 個來源正常 parse（raw entries 25/30/50，研究報告 §3.2b）；或（若 D-06 選裝 brotli）同等效果但多一個 native dependency。
+- **修好後行為**（D-06 裁決）：移除 `br`，3 個來源正常 parse（raw entries 25/30/50，研究報告 §3.2b）。
 - **測試方法**：
-  - `test_accept_encoding_matches_installed_decoders`（`tests/test_fetch_btc_news.py:188`）由條件式 xfail 轉普通 test，直接刪 `@pytest.mark.xfail` 保留 assert。
-  - 新增：assert `"br" not in m.HEADERS["Accept-Encoding"]`（若 D-06 選移除 br）。
+  - `test_accept_encoding_matches_installed_decoders`（`tests/test_fetch_btc_news.py:186-189`）由條件式 xfail 轉普通 test，直接刪 `@pytest.mark.xfail` 保留 assert。
+  - 新增：assert `"br" not in m.HEADERS["Accept-Encoding"]`。
   - 新增（最重要）：餵一段「真 brotli 壓縮嘅 RSS bytes」俾 `fetch_feed`（fixture 放 `tests/fixtures/`），assert 要麼成功 parse 出 entries、要麼明確報錯，**唔可以靜靜回 `[]`**（研究報告 §4.1 test B）。
 - **嚴重性**：極高（P1）。4 個死來源之中 3 個（CoinDesk／CoinTelegraph／Blockworks）死亡嘅直接原因，且「靜靜死」；Bitcoin Magazine 係**另一故障**（路徑 301），見 F-13。
-- **依賴**：D-06。
+- **依賴**：F-07（T-002）先落地，test B 先可以 assert「明確報錯」。
 
 ### F-02 — substring 關鍵字比對令非 BTC 幣圈新聞收錄（`crypto` 命中）
 
 - **根因**：`src/fetch_btc_news.py:89`（`any(kw in title ...)` 純 substring）+ 關鍵字表 `:59-70`（`lightning` `:66`、`crypto` `:69`）。
 - **現在行為**：`lightning` 命中天氣新聞（test canary）；真流血係 `crypto`：CoinTelegraph 84%、Blockworks 90% 收錄文章標題冇 BTC（研究報告 §4.2）。
-- **修好後行為**：非 BTC 幣圈新聞（ETH/HYPE/USDC）依 D-01 政策處理；`lightning`/`crypto` 呢類寬關鍵字唔再單獨觸發收錄。
+- **修好後行為**（D-01 裁決，strict BTC-only）：非 BTC 幣圈新聞（ETH/HYPE/USDC）**唔收**。`lightning`/`crypto`/`cryptocurrency`/`digital asset` 呢類寬關鍵字唔再單獨觸發收錄；`btc_focused=True` 來源亦要過「標題或 body 含 BTC 特定關鍵字」先收，唔再「全部收錄」。
 - **測試方法**：
   - `test_lightning_weather_news_rejected`（`:57`）xfail → 普通 test。
-  - 新增：`crypto exchange hacked`、`Ethereum ETF inflows`、`Solana outage` 等按 D-01 政策 assert reject/accept（鎖死政策）。
+  - 新增：`crypto exchange hacked`、`Ethereum ETF inflows`、`Solana outage`、`USDC 成交量`、`ETH 行情` 等全部 assert reject（鎖死 strict BTC-only）。
   - 新增：`btc_focused=True` 來源標題完全無 `bitcoin|btc|比特幣` 都要 reject（用 Google News ZH 真實 8 篇做案例）。
 - **嚴重性**：高（P2）。直接影響「BTC 每日摘要」相關性。
-- **依賴**：D-01。
+- **依賴**：無（D-01 已裁決）。
 
 ### F-03 — CoinGecko 空 payload 回 `$0`，冇 fallback Binance
 
@@ -142,7 +164,7 @@ $ cd /srv/projects/btc-news-fetcher && PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src:
   - `test_different_articles_with_same_prefix_kept`（`:216`）xfail → 普通 test。
   - 新增：原站標題 vs GN 標題（多 ` - Publisher`）→ assert 收 1 篇；兩個唔同 publisher 同標題 → assert 收 2 篇。
 - **嚴重性**：中（P4）。
-- **依賴**：T-007（兩次去重合併）、T-008（key 正規化）。
+- **依賴**：T-007（兩次去重合併，先於本項）。
 
 ### F-05 — 最後一次 429 之後仲 sleep
 
@@ -162,9 +184,9 @@ $ cd /srv/projects/btc-news-fetcher && PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src:
 - **修好後行為**：去重狀態唔可以係 module-level global；改為 per-call 參數／instance 狀態。`fetch_feed` 同 `fetch_news` 嘅兩次去重合併成一次。
 - **測試方法**：
   - 新增 characterization test：同一 process 連續兩次 `fetch_news()` 各自返到結果（第二次唔係 0）。
-  - 注意：現有 `tests/conftest.py:15-21` `_isolate` fixture 引用 `m.cache_title_set.clear()`；修 F-06 要同步更新呢個 fixture（見 D-09）。
+  - 注意：現有 `tests/conftest.py:14-21` `_isolate` fixture 引用 `m.cache_title_set.clear()`；修 F-06 要同步更新呢個 fixture（D-09 已裁決准許）。
 - **嚴重性**：高。
-- **依賴**：D-09。
+- **依賴**：無（D-09 已裁決：准許同步改 conftest fixture）。
 
 ### F-07 — 「解析失敗」同「冇 BTC 新聞」log 唔分（靜靜失敗）
 
@@ -179,11 +201,12 @@ $ cd /srv/projects/btc-news-fetcher && PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src:
 
 ### F-08 — 冇日期文章用 `now` 排最前（潛在）
 
-- **根因**：`src/fetch_btc_news.py:113`（`return datetime.now(timezone.utc)`）。
-- **現在行為**：現有 8 來源實測**冇一篇缺日期**，所以係潛在問題（研究報告 §7 F6）；但若將來來源只有 `updated_parsed` 而 `parse_published_time` 只睇 `published_parsed`，會靜靜用「而家」→ 排最前。
-- **修好後行為**：fallback 次序 published → updated → 標記 unknown（而唔係 `now`）；unknown 排最後，唔排最前。
+- **根因**：`src/fetch_btc_news.py:107-113`（`parse_published_time` 只睇 `published_parsed`，冇 fallback 去 `updated_parsed`；兩者都冇就 `return datetime.now(timezone.utc)`）。
+- **現在行為**：現有 8 來源實測**冇一篇缺日期**（研究報告 §7 F6），所以係潛在問題；但若將來來源只有 `updated_parsed`，會靜靜用「而家」→ 排最前。
+- **修好後行為**：fallback 次序 published → updated → now（保留 `now` 做最後 fallback）。
+  - ⚠ 初稿原本寫「unknown 排最後」，但咁會改動現有 test `test_missing_date_falls_back_to_now`（`tests/test_fetch_btc_news.py:69-71`，鎖住「兩者都冇 → now」），違反 D-09「唔改 test assert」。所以本項收窄為「加 `updated_parsed` fallback」，唔改「兩者都冇」嘅行為；「unknown 排最後」另開 issue 等第二階段。
 - **測試方法**：
-  - 新增：`entry(published_parsed=..., updated_parsed=...)` → 用 published；只有 `updated_parsed` → 用 updated；兩者都冇 → unknown（唔係 `now`）。
+  - 新增：`entry(published_parsed=...)` → 用 published（已有 test 鎖住）；只有 `updated_parsed` → 用 updated；兩者都冇 → 仍然 `now`（現有 test 鎖住，唔改）。
 - **嚴重性**：中。
 - **依賴**：無。
 
@@ -191,40 +214,40 @@ $ cd /srv/projects/btc-news-fetcher && PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src:
 
 - **根因**：`src/fetch_btc_news.py:233`（`format_full`）、`:256`（`format_brief`）`datetime.now().strftime(...)`。
 - **現在行為**：host 實測 UTC → 訊息標頭顯示 UTC，香港用戶覺得「時間唔對」。（文章 `time_ago` 用 UTC aware 係啱嘅。）
-- **修好後行為**：標頭時間用香港時區（D-07 選定來源）。
+- **修好後行為**（D-07 裁決）：標頭時間用 `ZoneInfo("Asia/Hong_Kong")` 寫死。
 - **測試方法**：
   - 新增：`format_full`/`format_brief` 標頭時間 assert 喺 `Asia/Hong_Kong` 時區（monkeypatch 固定時間）。
 - **嚴重性**：低-中。
-- **依賴**：D-07。
+- **依賴**：無（D-07 已裁決）。
 
 ### F-10 — 僵屍 feed 冇健康檢查（Blockworks 325 日）
 
 - **根因**：`fetch_feed` 只查 HTTP 200 + bytes ≥ 200（`:150-155`），冇檢查「最新一篇幾日前」。
 - **現在行為**：Blockworks parse 到 50 篇但最新係 2026-01-07（325 日前），會被當有效來源（比 0 篇更陰險）。
-- **修好後行為**：每個來源計算「最新一篇 age」；超過 `max_age_days`（D-05 選定）就唔收錄 + stderr warning。
+- **修好後行為**（D-05 裁決）：每個來源計算「最新一篇 age」；太舊（> 門檻，如 7 日）→ **只出 stderr warning（帶日數）**，**輸出集合不變**（仍然收錄）。**唔加 `max_age_days` 過濾**——`max_age_days` 屬「新增過濾行為」，會改變輸出語意，超出「重構＋修 bug」範圍。
 - **測試方法**：
-  - 新增：fixture feed 含「一年前」日期 → assert 被過濾 + `capsys` 驗 warning。
-  - 新增：健康來源（0.x 日）→ assert 正常收錄、冇 warning。
+  - 新增：fixture feed 含「一年前」日期 → assert **仍收錄** + `capsys` 驗 stderr warning 含日數。
+  - 新增：健康來源（0.x 日）→ assert 正常收錄、**冇 warning**。
 - **嚴重性**：中。
-- **依賴**：D-05。
+- **依賴**：無（D-05 已裁決）。
 
 ### F-11 — Google News 壟斷輸出（佔 70–100%）
 
 - **根因**：`src/fetch_btc_news.py:208`（純按 `published` 倒序）；Google News 嘅 `published` 係索引時間，幾乎永遠最新，原創媒體被排到後面。
 - **現在行為**：Top10 現況 100% Google News；修 br 後仍 70%（研究報告 §3.4）。
-- **修好後行為**：依 D-02 決策（建議 per-source cap）。
-- **測試方法**：依 D-02 定；若 cap，新增 test：同一來源多篇 → `fetch_news` 只保留 N 篇。
+- **修好後行為**（D-02 裁決）：保留 Google News，加 per-source cap = 每來源最多 3 篇。
+- **測試方法**：新增 test：同一來源多篇（> 3）→ `fetch_news` 對該來源只保留 3 篇；其他來源不受影響。
 - **嚴重性**：中。
-- **依賴**：D-02。
+- **依賴**：無（D-02 已裁決）。
 
-### F-12 — Google News `summary`/`link` 冇資訊價值
+### F-12 — Google News `summary`/`link` 冇資訊價值（**defer，唔入今次 ticket**）
 
 - **根因**：GN `summary` 91% 就係標題（`src:171` `_clean_summary` 只 strip tag、`&nbsp;` 未 unescape）；`link` 全係 `news.google.com`，跟去 `consent.google.com`（`src:172`）。
 - **現在行為**：`📝` 行係標題重複；`🔗` 去 consent 頁，功能上失效。
-- **修好後行為**：依 D-03 決策（建議唔改，遵守 CONTEXT §2）。
-- **測試方法**：依 D-03 定。
+- **修好後行為**（D-03 裁決）：**唔改（維持現狀）**，遵守 CONTEXT §2。
+- **測試方法**：無（本項 defer）。
 - **嚴重性**：低-中。
-- **依賴**：D-03。
+- **依賴**：無。D-03 已裁決「唔改」；本項**另開 issue 等第二階段**，唔入今次任何 ticket。
 
 ### F-13 — Bitcoin Magazine feed 路徑失效（301 去 HTML 文章頁）
 
@@ -234,7 +257,7 @@ $ cd /srv/projects/btc-news-fetcher && PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src:
 - **測試方法**：
   - 更新 `NEWS_SOURCES` 中 Bitcoin Magazine 條目 URL；現有「8 來源成功 parse」驗收（A-03）會覆蓋佢（用 fixture）。
 - **嚴重性**：高（1/8 來源死）。
-- **依賴**：D-04（換 URL 算修 bug 定新來源）。
+- **依賴**：無（D-04 已裁決：換 `/feed` 當修 bug）。
 
 ---
 
@@ -247,8 +270,8 @@ $ cd /srv/projects/btc-news-fetcher && PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src:
 | 模組 | 內容 | 公開介面（俾人 import） | 唔准改嘅行為 |
 | --- | --- | --- | --- |
 | `src/fetch_btc_news.py`（保留，entry point） | `main()` + argparse + **re-export 全部公開名** | `main()`、以及以下所有名（見 5.2） | CONTEXT §3 要 `python3 src/fetch_btc_news.py` 行到；tests 要 `import fetch_btc_news as m` 照過 |
-| `src/config.py` | `NEWS_SOURCES`、`HEADERS`、`BTC_KEYWORDS_TITLE/BODY`、`ENV_PATH`、`load_dotenv` | 呢啲常數 | source 順序、emoji、`btc_focused` 旗標、URL（F-13 除外） |
-| `src/filtering.py` | `is_btc_related`、`parse_published_time`、`time_ago`、`_clean_summary`、去重/正規化 helper | 呢啲函數 | `is_btc_related` 三條規則嘅**結果**唔可以變（除 F-02 依 D-01 收緊） |
+| `src/config.py` | `NEWS_SOURCES`、`HEADERS`、`BTC_KEYWORDS_TITLE/BODY`、`ENV_PATH`、`load_dotenv` | 呢啲常數 | source 順序、emoji、`btc_focused` 旗標、URL（F-13 除外）、HEADERS（F-01 除外） |
+| `src/filtering.py` | `is_btc_related`、`parse_published_time`、`time_ago`、`_clean_summary`、去重/正規化 helper | 呢啲函數 | `is_btc_related` 三條規則嘅**結果**唔可以變（除 F-02 依 D-01 strict BTC-only 收緊） |
 | `src/fetching.py` | `fetch_feed`、`fetch_news`、`fetch_btc_price` | 呢啲函數 | retry 規則（2 次、403 放棄、429 等待）唔准倒退（CONTEXT §5） |
 | `src/formatting.py` | `format_full`、`format_brief` | 呢啲函數 | 輸出格式逐項唔准變（見 §6 A-04） |
 | `src/notify.py` | `send_telegram` | 呢個函數 | 4000 字分片、0.3s sleep、欄位 |
@@ -267,7 +290,7 @@ $ cd /srv/projects/btc-news-fetcher && PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src:
 
 - `cache_title_set`（`src:56`）要由 module-level global 變 per-call 參數／instance 狀態。
 - `fetch_feed` 同 `fetch_news` 嘅兩次去重合併成一次（研究報告 §4.4 第 4 點）。
-- **後果要明寫**：現有 `tests/conftest.py:15-21` `_isolate` fixture 用 `m.cache_title_set.clear()` 隔離跨 test 狀態；移走 global 之後呢個 fixture 要同步改。呢個係「修 F-06」同「唔准改 test」之間嘅衝突，見 D-09。
+- **後果要明寫**：現有 `tests/conftest.py:14-21` `_isolate` fixture 用 `m.cache_title_set.clear()` 隔離跨 test 狀態；移走 global 之後呢個 fixture 要同步改。呢個係「修 F-06」同「唔准改 test」之間嘅衝突，已由 D-09 裁決：**准許** F-06 ticket 同步更新 `_isolate` fixture（只改隔離方式，唔改任何 test assert、唔刪 test）。
 
 ### 5.4 Type hints
 
@@ -284,7 +307,7 @@ $ cd /srv/projects/btc-news-fetcher && PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src:
    - `_clean_summary` 150 字截斷——已有。
    - `send_telegram` 4000 分片——已有。
    - **新增**：`format_full`/`format_brief` 對一組固定 `article` 嘅**完整字串快照**（golden output），確保拆模組後逐字元一致。
-     - **必須凍結時間**：`format_full`／`format_brief` 標頭用 `datetime.now()`（`src:233`、`src:256`），快照會每次唔同、逐字元比對必爆。golden test 必須 monkeypatch 時間（freeze `datetime.now`，例如 monkeypatch `m.datetime`），並用一個**固定時間值**：`datetime(2026, 1, 15, 8, 30, 0, tzinfo=ZoneInfo("Asia/Hong_Kong"))`（即 2026-01-15 08:30 HKT，跟 D-07 選定嘅時區一致）。咁先可以做到逐字元一致。
+     - **必須凍結時間**：`format_full`／`format_brief` 標頭用 `datetime.now()`（`src:233`、`src:256`），快照會每次唔同、逐字元比對必爆。golden test 必須 monkeypatch 時間（freeze `datetime.now`，例如 monkeypatch `m.datetime`），並用一個**固定時間值**：`datetime(2026, 1, 15, 8, 30, 0, tzinfo=ZoneInfo("Asia/Hong_Kong"))`（即 2026-01-15 08:30 HKT，跟 D-07 裁決嘅 `ZoneInfo("Asia/Hong_Kong")` 一致）。咁先可以做到逐字元一致。
 
 ---
 
@@ -325,6 +348,8 @@ cd /srv/projects/btc-news-fetcher && PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src:te
 > 對照基線（5 條 xfail 未修）：`45 passed, 5 xfailed`（exit_code=0）、`-rxX` 列出 5 行 `XFAIL`、`grep -c "XFAIL" = 5` ——
 > 示範第 2、4 項點樣可靠區分「未修」同「已修」。（5 條 xfail 轉正 + 新增測試，故 passed 必然 > 50；第 3 項係防止「刪 test 令 xfail 數字消失」嘅保險。）
 
+> **D-08 已裁決：今次唔補 CI。** 上面 A-01 全部判定只靠「本地實跑」上述 pytest 指令；唔可以聲稱 CI 會攔。驗收時由 QA 喺本地跑一次並貼出真實 output。
+
 ### A-02 — CLI 三個參數行為不變（指令寫死）
 
 | 參數 | 行為（唔准變） | 驗證指令 |
@@ -338,10 +363,10 @@ cd /srv/projects/btc-news-fetcher && PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src:te
 
 - 新增一條 parametrized test，遍歷 `NEWS_SOURCES` 全部 8 條：
   - 對 `btc_focused=False` 來源：餵含 BTC 標題嘅 RSS fixture → assert `fetch_feed(source)` 回 `>= 1` 篇。
-  - 對 `btc_focused=True` 來源：餵任意標題嘅 RSS fixture → assert `>= 1` 篇。
+  - 對 `btc_focused=True` 來源：餵含 BTC 標題嘅 RSS fixture → assert `>= 1` 篇。（D-01 strict 之後，`btc_focused` 唔再「任意標題」都收。）
 - 判定：呢條 test 對 8 個來源全部 green。
-- **依賴**：D-04（Bitcoin Magazine 必須先換 URL，否則呢條 test 對佢永遠紅）。
-- 註：A-03 驗「成功 parse」，唔驗「內容係最新」（嗰個係 F-10 健康檢查）。
+- **依賴**：D-04（已裁決：換 URL 當修 bug，由 T-006 執行）。
+- 註：A-03 驗「成功 parse」，唔驗「內容係最新」（嗰個係 F-10 健康檢查）；亦唔驗「真連網」——真連網健康由研究報告 §2.2/§3.2 量度，ticket 測試一律 mock。
 
 ### A-04 — 輸出格式逐項唔准變（清單）
 
@@ -389,94 +414,87 @@ cd /srv/projects/btc-news-fetcher && PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src:te
 
 ---
 
-## 8. 需要 Toby 裁決嘅事項
+## 8. 已裁決事項（Toby 2026-11-28，全部凍結）
 
-> 逐條編號 D-01…。每條：問題、影響邊啲 ticket、建議預設答案（一個）＋理由＋數字、如果唔答會點。
+> 原「需要 Toby 裁決嘅事項」已全部裁決。逐條保留原問題描述，加「裁決（2026-11-28）」。裁決後唔准再提替代方案、唔准自行更改。
 
 ### D-01 — 非 BTC 幣圈新聞（ETH/HYPE/USDC）收唔收？
 
 - **影響**：F-02（過濾規則修法）ticket。
-- **建議預設**：**唔收（strict BTC-only）**。理由：產品名係「BTC 每日新聞」；實測 CoinTelegraph 收 19 篇有 16 篇標題冇 BTC（84%）、Blockworks 90%，收會令輸出大部分唔關 BTC 事。配合 D-04 用 CoinTelegraph BTC tag feed（28/30 有 BTC）可大幅降低雜訊，唔使靠「收寬」去保內容量。
-- **如果唔答**：F-02 ticket 無法動工（「收」同「唔收」係兩種唔同實作），卡死。
+- **裁決（2026-11-28）**：**唔收**。過濾規則行 strict BTC-only。
 
 ### D-02 — Google News 仲要唔要／要唔要降權？
 
 - **影響**：F-11 ticket、A-03 來源分佈期望。
-- **建議預設**：**保留 + per-source cap（每來源最多 3 篇）**。理由＋數字：現況 GN 佔 100%（9/10 + 1/10），修 br 後仍佔 7/10（研究報告 §3.4）；完全 drop 會令「其他來源復活前」冇內容，而 cap 令原創媒體（CoinDesk/CoinTelegraph）有機會入榜。
-- **如果唔答**：唔知輸出應唔應該容許 GN 壟斷，F-11 ticket 範圍不明。
+- **裁決（2026-11-28）**：**保留**，並加 **per-source cap = 每來源最多 3 篇**。
 
-### D-03 — `📝` summary 行對 Google News 要唔要抑制？（**同 CONTEXT §2 衝突，要明寫**）
+### D-03 — `📝` summary 行對 Google News 要唔要抑制？（**同 CONTEXT §2 衝突，已明寫**）
 
-- **問題**：研究報告 §7 F2 證明 GN `summary` 91% 就係標題（重複），想抑制 `📝` 行；但 CONTEXT §2 明文「改輸出格式＝out of scope」。**兩個要求直接衝突，我唔可以自己揀。**
+- **問題**（原）：研究報告 §7 F2 證明 GN `summary` 91% 就係標題（重複），想抑制 `📝` 行；但 CONTEXT §2 明文「改輸出格式＝out of scope」。**兩個要求直接衝突，Toby 裁決。**
 - **影響**：F-12 ticket 有冇得做。
-- **建議預設**：**唔改（維持現狀）**。理由：CONTEXT §2 係硬約束，抑制 summary 屬改輸出格式；若要做，應另開 issue 等 Toby 批，唔好塞入今次試行範圍。
-- **如果唔答**：F-12 只能凍結（defer），唔影響其他 ticket。
+- **裁決（2026-11-28）**：**唔改（維持現狀）**。F-12 今次 defer，只喺 PRD 寫明「另開 issue，等第二階段」，唔可以入任何 ticket。
 
-### D-04 — 來源清單改動：換 URL（Bitcoin Magazine `/feed`）算「修 bug」定「新來源」？加 Bitcoin.com/Optech 一定係新來源
+### D-04 — 來源清單改動：換 URL 算「修 bug」定「新來源」？加新來源一定係新來源
 
 - **影響**：F-13 ticket、A-03（8 來源成功 parse 驗收）。
-- **建議預設**：**換 Bitcoin Magazine URL（`/.rss/full` → `/feed`）= 修 bug**（現有來源、路徑已死，換 URL 係「令現有 8 來源每個都成功 parse」嘅必要條件，唔係加功能）；**加 Bitcoin.com News／Bitcoin Optech = 新來源，今次 out of scope，開 issue**。理由＋數字：BM 現 URL 100% 死（301→HTML），`/feed` 係官方首頁 `<link rel=alternate>` 宣告，實測 10 entries、6/10 BTC、最新 0.9d。
-- **如果唔答**：A-03 無法達成（Bitcoin Magazine 死，8 來源 parse 證明缺 1）；加新來源嘅 ticket 唔知批唔批。
+- **裁決（2026-11-28）**：Bitcoin Magazine URL `/.rss/full` → `/feed` **當「修 bug」**（保留 8 個來源數目）；**加新來源（Bitcoin.com / Optech 等）今次 out of scope**，只寫明「另開 issue」。
 
 ### D-05 — Blockworks（325 日僵屍）drop 定保留 + `max_age_days` 過濾？
 
 - **影響**：F-10 ticket。
-- **建議預設**：**保留 + `max_age_days=7` + 健康 warning**（唔 drop）。理由＋數字：drop 會令來源由 8 → 7，同 A-03「8 來源」驗收衝突；`max_age_days=7` 令佢自然失效（最新 325 日前）但保留 parse 能力；`max_age_days` 本身係新行為（過濾門檻），要 Toby 知悉。
-- **如果唔答**：F-10 無法定過濾門檻；Blockworks 會繼續污染輸出。
+- **裁決（2026-11-28）**：**保留來源 ＋ 加健康 warning，但唔准加 `max_age_days` 過濾**。
+  - ⚠ 呢條同本 PRD 初稿建議（`max_age_days=7`）唔同，係 Toby 側 orchestrator 提出、Toby 批准嘅最終決定：`max_age_days` 屬「新增過濾行為」，會改變輸出語意，超出「重構＋修 bug」範圍。
+  - 所以 F-10 嘅修法 = 只做「偵測到最新文章太舊 → stderr warning（帶日數）」，**輸出集合不變**。A-03「8 個來源 parse 成功」不受影響（Blockworks parse 得到 50 篇）。
 
 ### D-06 — brotli：移除 `Accept-Encoding` 嘅 `br`（零 dependency）定加 `brotli>=1.2.1,<2`？
 
 - **影響**：F-01 ticket。
-- **建議預設**：**移除 `br`（零 dependency）**。理由＋數字：研究報告 §6.1 首選；feed 總量 <1MB，頻寬差（br 7KB vs gzip 30KB）無意義；加 native dependency 有 Docker/ARM wheel 風險（CONTEXT §10 部署目標未定）；feedparser 自己都只宣告 `gzip, deflate`。
-- **如果唔答**：F-01 修法未定（1 行改動 vs 加 dependency 兩種做法）。
+- **裁決（2026-11-28）**：**移除 HEADERS 嘅 `br`**（改成 `gzip, deflate`，零新 dependency）。唔准加 `brotli` package。
 
 ### D-07 — 時區：`ZoneInfo("Asia/Hong_Kong")` 定靠 `TZ` 環境變數？
 
 - **影響**：F-09 ticket。
-- **建議預設**：**`ZoneInfo("Asia/Hong_Kong")` 寫死**。理由：host 實測 UTC、`TZ` env 空（研究報告 §1.1）；CONTEXT §3 話 cron 對齊香港時間；寫死 ZoneInfo 唔依賴 host/container 設定（CONTEXT §10 部署未定，寫死最穩陣）。
-- **如果唔答**：F-09 唔知用邊個時區源，標頭時間 fix 唔落手。
+- **裁決（2026-11-28）**：**`ZoneInfo("Asia/Hong_Kong")` 寫死**，唔靠 `TZ` 環境變數。
 
 ### D-08 — CI：`.github/workflows/ci.yml` 係 0 bytes、`main` 冇 branch protection，今次補唔補？
 
 - **影響**：驗收「測試通過」嘅可信度／執行位置。
-- **建議預設**：**今次唔補 CI**。理由：呢個 project 係試行開發流程，CI 係另一件基建，補 CI 會擴大 scope；若唔補，本 PRD 要明寫「測試通過」只靠**本地跑**，唔可以聲稱 CI 會攔。
-- **如果唔答**：驗收條件「測試通過」嘅定義（本地 vs CI）含糊，QA 唔知點判。
+- **裁決（2026-11-28）**：**今次唔補**。PRD 要明寫「測試通過」只靠**本地實跑**，唔可以聲稱 CI 會攔。
 
-### D-09 — （我加）修 F-06 要掂 `tests/conftest.py`，同「唔准改 test」衝突
+### D-09 — 修 F-06 要掂 `tests/conftest.py`，同「唔准改 test」衝突
 
-- **問題**：`tests/conftest.py:15-21` `_isolate` autouse fixture 用 `m.cache_title_set.clear()` 隔離跨 test 狀態；修 F-06（移走全域 cache）會令 `m.cache_title_set` 唔存在 → fixture 爆。而「唔准改 test」係硬約束。
+- **問題**（原）：`tests/conftest.py:14-21` `_isolate` autouse fixture 用 `m.cache_title_set.clear()` 隔離跨 test 狀態；修 F-06（移走全域 cache）會令 `m.cache_title_set` 唔存在 → fixture 爆。而「唔准改 test」係硬約束。
 - **影響**：F-06 ticket 範圍。
-- **建議預設**：**F-06 ticket 範圍明確包含「同步更新 `tests/conftest.py` 嘅 `_isolate` fixture」**（屬 characterization test 嘅必要維護，唔係改行為／改 assert）。
-- **如果唔答**：Coder 會唔知可唔可以掂 conftest.py，F-06 卡死或做壞。
+- **裁決（2026-11-28）**：**准許** F-06 ticket 同步更新 `tests/conftest.py` 嘅 `_isolate` fixture。只可以改 fixture 隔離方式，唔准改任何 test 嘅 assert 或刪 test。
 
 ---
 
-## 9. Ticket 拆分建議（唔係最終版，俾 Architect 下一階段用）
+## 9. Ticket 拆分（最終；詳細規格見 `docs/TICKETS.md`）
 
-> 一行一張：範圍（檔案／函數）＋可獨立驗收條件＋依賴。排序係**建議次序**（先修「靜靜失敗」同最快見效，最後重構）；最終次序由 Architect 定。
+> 已對齊 GitHub：#1 = T-001（現有 issue，body 重寫成真規格）；其餘 T-002…T-014 為新開（由 #2 起）。F-12 唔入今次 ticket。
+> 依賴次序（建議執行次序）：T-002 → T-003 → {T-004, T-005, T-006, T-009, T-010, T-011, T-012, T-013 可並行} → T-007 → T-008 → T-001 → T-014（重構，最後）。
 
-> **編號協調（拆 ticket 前必讀）**
->
-> GitHub 已有一個 open issue **#1「T-001: 為 dedup 邏輯補 unit test」**（Project 3 Backlog），body 只係 placeholder（`範圍：... 驗收條件：... 測試指令：pytest tests/test_dedup.py`），要重寫成真規格。
->
-> 本 §9 清單已對齊：#1 = T-001（dedup test 重寫），其餘項目為 T-002…T-014，每行尾已標「GitHub issue: #1／待開」。清單係**建議內容**（暫定排序），**拆 ticket 時同 GitHub issue 對齊，唔准用同一號碼代表兩件事**。
+| Ticket | 對應 F-xx | 一句範圍 | 依賴 ticket | GitHub |
+| --- | --- | --- | --- | --- |
+| T-001 | F-04/F-06（純 test） | `tests/test_dedup.py` 去重 helper unit test | T-007、T-008 | #1（重寫） |
+| T-002 | F-07 | `fetch_feed` 三態 + stderr 分辨 | 無 | 新開 |
+| T-003 | F-01 | `HEADERS` 移除 `br` | T-002 | 新開 |
+| T-004 | F-03 | CoinGecko 空 payload fallback | 無 | 新開 |
+| T-005 | F-05 | 最後 429 唔 sleep | 無 | 新開 |
+| T-006 | F-13 | Bitcoin Magazine URL → `/feed`（含 A-03） | 無 | 新開 |
+| T-007 | F-06 | 移走全域 cache + 併去重 + conftest | 無 | 新開 |
+| T-008 | F-04 | 去重 key 正規化 + link 雙 key | T-007 | 新開 |
+| T-009 | F-02 | strict BTC-only 過濾 | 無 | 新開 |
+| T-010 | F-08 | 日期 fallback 加 `updated` | 無 | 新開 |
+| T-011 | F-09 | 標頭時間 HKT 寫死 | 無 | 新開 |
+| T-012 | F-10 | 僵屍 feed warning（唔加 `max_age` 過濾） | 無 | 新開 |
+| T-013 | F-11 | GN per-source cap = 3 | 無 | 新開 |
+| T-014 | 重構 | 拆模組 + type hints + golden snapshot（A-01/A-02/A-04） | T-001…T-013 全部 | 新開 |
 
-- **T-001**（dedup test 重寫，現有 GitHub issue #1）：去重邏輯 unit test——正規化標題 + link 雙 key 嘅 test 覆蓋；body 要重寫成真規格。驗收：`pytest tests/test_dedup.py` green。依賴：T-007、T-008。GitHub issue: #1
-- **T-002**（F-07 來源三態）：`src/fetch_feed` 加 `feed.bozo` 判斷 + 三態 + stderr「解析失敗」vs「無符合 BTC 條件」+ 全來源 parse_error 時 exit 1。驗收：capsys test 分開 assert 兩條 stderr 訊息。依賴：無。GitHub issue: 待開
-- **T-003**（F-01 brotli）：`src:40` 依 D-06 修 HEADERS + 刪 `test_accept_encoding_matches_installed_decoders` 嘅 xfail + 新增 brotli-bytes fixture test。驗收：A-01 中該 test 轉正 + 3 來源（mock）parse 成功。依賴：D-06。GitHub issue: 待開
-- **T-004**（F-03 CoinGecko fallback）：`src:222-224`。驗收：`test_coingecko_empty_payload_falls_back` 轉正 + 新增半成功/`usd:null` test。依賴：無。GitHub issue: 待開
-- **T-005**（F-05 最後 429 唔 sleep）：`src:145-149`。驗收：`test_no_sleep_after_final_429` 轉正 + `retries=3` sleep 序列 `[5,10]`。依賴：無。GitHub issue: 待開
-- **T-006**（F-13 Bitcoin Magazine URL）：`src:48` 換 `/feed`。驗收：A-03 對 Bitcoin Magazine 條目 green（fixture）。依賴：D-04。GitHub issue: 待開
-- **T-007**（F-06 移走全域 cache）：`src:56`、`:165-168`、`:201-206` + 同步改 `tests/conftest.py:15-21`。驗收：新增「同一 process 兩次 fetch_news 各自返結果」test。依賴：D-09。GitHub issue: 待開
-- **T-008**（F-04 去重 key 正規化）：`src:165`、`:203` 改正規化完整標題 + link 雙 key。驗收：`test_different_articles_with_same_prefix_kept` 轉正 + 原站 vs GN、兩 publisher 兩條新 test。依賴：T-007。GitHub issue: 待開
-- **T-009**（F-02 過濾收緊）：`src:59-70`、`:89` 依 D-01 政策改。驗收：`test_lightning_weather_news_rejected` 轉正 + ETH/HYPE/USDC 案例 test。依賴：D-01。GitHub issue: 待開
-- **T-010**（F-08 日期 fallback）：`src:107-113` published→updated→unknown。驗收：新增 fallback chain test。依賴：無。GitHub issue: 待開
-- **T-011**（F-09 時區 HKT）：`src:233`、`:256` 依 D-07 改。驗收：新增標頭時區 test。依賴：D-07。GitHub issue: 待開
-- **T-012**（F-10 健康檢查）：`src:fetch_feed` 加 max_age 過濾 + warning。驗收：新增僵屍 feed fixture test。依賴：D-05。GitHub issue: 待開
-- **T-013**（F-11 GN cap）：`src:208` 依 D-02 加 per-source cap。驗收：新增 cap test。依賴：D-02。GitHub issue: 待開
-- **T-014**（重構拆模組 + type hints）：依 §5 拆 `config/filtering/fetching/formatting/notify` + re-export。驗收：A-01 全綠（45+ passing 一條唔准紅）+ A-04 golden-output 快照逐字元一致。依賴：T-001～T-013 全部完成後先做（最小化 churn）。GitHub issue: 待開
-
-> F-12（`📝` summary 抑制）**唔入今次 ticket**，除非 D-03 裁決「要做」，到時另開 ticket。
+> **另開 issue（唔入今次 phase）**：
+> 1. F-12（GN `📝` summary 抑制）—— D-03 裁決「唔改」，等第二階段。
+> 2. 新增來源（Bitcoin.com News / Bitcoin Optech）—— D-04 裁決 out of scope。
+> 3. F-08「unknown 排最後」—— 避免改現有 `test_missing_date_falls_back_to_now`，defer。
 
 ---
 
