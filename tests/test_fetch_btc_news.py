@@ -183,10 +183,45 @@ class TestFetchFeed:
 _HAS_BROTLI = bool(importlib.util.find_spec("brotli") or importlib.util.find_spec("brotlicffi"))
 
 
-@pytest.mark.xfail(not _HAS_BROTLI, strict=True,
-                   reason="已知問題：冇裝 brotli 但 header 聲明接受 br，伺服器回 br 時 requests 解唔到")
 def test_accept_encoding_matches_installed_decoders():
     assert "br" not in m.HEADERS["Accept-Encoding"] or _HAS_BROTLI
+
+
+class TestAcceptEncodingBrotli:
+    """T-003：HEADERS 唔准再宣告 `br`。
+
+    環境冇 brotli decoder，一旦伺服器照 header 回 brotli，requests 解唔到、
+    feedparser 收到壓縮垃圾 → 來源靜靜死（研究報告 §2.2）。
+    """
+
+    # 真 brotli 壓縮 bytes（內容係一條含 2 篇 Bitcoin 文章嘅有效 RSS，560 → 237 bytes）。
+    # 造法（可重現、唔使裝 brotli package）：Node.js（≥11）內建 zlib —
+    #     zlib.brotliCompressSync(Buffer.from(rss_xml, "utf8")).toString("hex")
+    # 已驗證 round-trip；並喺 venv 實測：feedparser.parse 呢段 bytes 後
+    # bozo=1、entries=0（SAXParseException "not well-formed (invalid token)"），
+    # 即係研究報告 §2.2 嘅「伺服器回 brotli 壓縮垃圾」場景。
+    BROTLI_BYTES = bytes.fromhex(
+        "1b2f02208cc3b8999b8858340f5c2ae9e81ce9832df81629fed94b68c6213e48"
+        "37a18066690ddee4b14ee9f7af959fafe78b0558a2d9bc9e5e7e865cca348646"
+        "071de60395b02a7cfe2213e0cb74ea6a39d0fba31ad247826485e57172ce0e1c"
+        "907eb88d1e9e72dd21bde502995700e98c1701f2140a1113757e434d57a034f8"
+        "47396713eed7ff17af00910272718fe767cd45a30ee8f0891214615c51bd8be4"
+        "f866b5d3d59b39352ad8b91f79043ffda55166a311f55c80b091e3a0e9820aca"
+        "39d6ded63f5d711d9009673dba8be38a9decd40997dc08cab1d7cc22bd51b2c2"
+        "2ed4218061bd81a85122ebea08"
+    )
+
+    def test_br_not_advertised_in_accept_encoding(self):
+        assert "br" not in m.HEADERS["Accept-Encoding"]
+
+    def test_brotli_body_not_silently_empty(self, monkeypatch, capsys):
+        """伺服器回 brotli 壓縮垃圾時，fetch_feed 唔可以靜靜回 []。"""
+        monkeypatch.setattr(m.requests, "get",
+                            lambda url, **kw: response(200, self.BROTLI_BYTES))
+        arts = m.fetch_feed(SOURCE_GENERAL)
+        err = capsys.readouterr().err
+        # 要麼 parse 到文章、要麼 stderr 明確報「解析失敗」（T-002 三態）
+        assert arts or "解析失敗" in err
 
 
 # ── fetch_news ──────────────────────────────────────────────────────────────
