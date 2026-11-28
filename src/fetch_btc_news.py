@@ -235,8 +235,15 @@ def fetch_btc_price() -> dict | None:
                 continue
             data = r.json()
             if source_name == "CoinGecko":
-                btc = data.get("bitcoin", {})
-                return {"price": btc.get("usd", 0), "change_24h": btc.get("usd_24h_change", 0), "source": "CoinGecko"}
+                btc = data.get("bitcoin") or {}
+                price = btc.get("usd")
+                # 無效價格（缺 usd / None / 非數字 / <= 0）→ 唔 return，fallback 下一來源
+                if isinstance(price, bool) or not isinstance(price, (int, float)) or price <= 0:
+                    continue
+                change = btc.get("usd_24h_change")
+                if isinstance(change, bool) or not isinstance(change, (int, float)):
+                    change = 0
+                return {"price": price, "change_24h": change, "source": "CoinGecko"}
             else:
                 return {"price": float(data["lastPrice"]), "change_24h": float(data["priceChangePercent"]), "source": "Binance"}
         except Exception:

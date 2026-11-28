@@ -285,11 +285,22 @@ class TestFetchBtcPrice:
         self._patch(monkeypatch, lambda url: response(503))
         assert m.fetch_btc_price() is None
 
-    @pytest.mark.xfail(strict=True, reason="已知問題：CoinGecko 回空資料時返回價格 0，冇 fallback 去 Binance")
     def test_coingecko_empty_payload_falls_back(self, monkeypatch):
         def handler(url):
             if "coingecko" in url:
                 return response(200, b"{}", {})
+            return response(200, b"{}", {"lastPrice": "94000", "priceChangePercent": "0"})
+        self._patch(monkeypatch, handler)
+        assert m.fetch_btc_price()["source"] == "Binance"
+
+    def test_coingecko_missing_24h_change_defaults_zero(self, monkeypatch):
+        self._patch(monkeypatch, lambda url: response(200, b"{}", {"bitcoin": {"usd": 95000}}))
+        assert m.fetch_btc_price() == {"price": 95000, "change_24h": 0, "source": "CoinGecko"}
+
+    def test_coingecko_null_price_falls_back(self, monkeypatch):
+        def handler(url):
+            if "coingecko" in url:
+                return response(200, b"{}", {"bitcoin": {"usd": None}})
             return response(200, b"{}", {"lastPrice": "94000", "priceChangePercent": "0"})
         self._patch(monkeypatch, handler)
         assert m.fetch_btc_price()["source"] == "Binance"
