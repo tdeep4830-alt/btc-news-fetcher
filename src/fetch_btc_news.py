@@ -37,7 +37,7 @@ HEADERS = {
     ),
     "Accept":          "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
     "Accept-Language": "en-US,en;q=0.5",
-    "Accept-Encoding": "gzip, deflate, br",
+    "Accept-Encoding": "gzip, deflate",
     "Connection":      "keep-alive",
     "Cache-Control":   "no-cache",
 }
@@ -155,7 +155,22 @@ def fetch_feed(source: dict, retries: int = 2) -> list[dict]:
                 return []
 
             # ✅ 用 content bytes 解析（唔係 URL）
-            feed     = feedparser.parse(r.content)
+            feed = feedparser.parse(r.content)
+
+            # T-002 三態分辨（R1 修正）：bozo 只係「解析有瑕疵」嘅信號，
+            # 唔一定致命，要按 entries 再分兩種情況：
+            #  - bozo=1 且 entries=0 → 真·解析失敗（例如伺服器回咗壓縮垃圾），
+            #    明確報錯，唔可以落入「無符合 BTC 條件」分支靜靜略過
+            #    （研究報告 §10 嘅最大風險）。
+            #  - bozo=1 但 entries>0 → 非致命瑕疵（最常見係內文有 raw `&`），
+            #    entries 照樣有效，照收，只出 warning 提示來源有問題。
+            if feed.bozo and not feed.entries:
+                bozo_exc = getattr(feed, "bozo_exception", "")
+                print(f"   ❌ {source['name']}: 解析失敗（{bozo_exc}）", file=sys.stderr)
+                return []
+            if feed.bozo:
+                print(f"   ⚠️  {source['name']}: 解析有瑕疵，仍取到 {len(feed.entries)} 篇", file=sys.stderr)
+
             articles = []
 
             for entry in feed.entries:
@@ -179,7 +194,7 @@ def fetch_feed(source: dict, retries: int = 2) -> list[dict]:
                 print(f"   ✅ {source['name']}: {len(articles)} 篇")
             else:
                 total = len(feed.entries)
-                print(f"   ℹ️  {source['name']}: 共 {total} 篇文章，無符合 BTC 條件")
+                print(f"   ℹ️  {source['name']}: 共 {total} 篇文章，無符合 BTC 條件", file=sys.stderr)
             return articles
 
         except requests.exceptions.Timeout:
@@ -220,8 +235,15 @@ def fetch_btc_price() -> dict | None:
                 continue
             data = r.json()
             if source_name == "CoinGecko":
-                btc = data.get("bitcoin", {})
-                return {"price": btc.get("usd", 0), "change_24h": btc.get("usd_24h_change", 0), "source": "CoinGecko"}
+                btc = data.get("bitcoin") or {}
+                price = btc.get("usd")
+                # 無效價格（缺 usd / None / 非數字 / <= 0）→ 唔 return，fallback 下一來源
+                if isinstance(price, bool) or not isinstance(price, (int, float)) or price <= 0:
+                    continue
+                change = btc.get("usd_24h_change")
+                if isinstance(change, bool) or not isinstance(change, (int, float)):
+                    change = 0
+                return {"price": price, "change_24h": change, "source": "CoinGecko"}
             else:
                 return {"price": float(data["lastPrice"]), "change_24h": float(data["priceChangePercent"]), "source": "Binance"}
         except Exception:
